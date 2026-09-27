@@ -4,36 +4,26 @@ from openpyxl.styles import Alignment
 import pandas as pd
 
 pasta_do_script = os.path.dirname(os.path.abspath(__file__))
-
 caminho_pasta_planilhas = os.path.join(
     pasta_do_script, '..', 'SIOPS COM FORMATACAO'
 )
 
 arquivos = sorted(glob.glob(os.path.join(caminho_pasta_planilhas, '*.xlsx')))
 
-# Leitura e tratativa individual para cada planilha
 lista_planilhas = []
 for arquivo in arquivos:
-    df_temporario = pd.read_excel(arquivo, dtype=str)
-
-    # Tratando a coluna 'Valor':
-    if 'Valor' in df_temporario.columns:
-        df_temporario['Valor'] = (
-            df_temporario['Valor']
-            .astype(str)
-            .str.replace('R$', '', regex=False)
-            .str.replace('.', '', regex=False)
-            .str.replace(',', '.', regex=False)
-            .str.strip()
-            .astype(float)
-        )
+    df_temporario = pd.read_excel(arquivo)
+    df_temporario.columns = df_temporario.columns.str.strip()
 
     lista_planilhas.append(df_temporario)
 
-# Empilhando as planilhas em uma só
 df_concreto = pd.concat(lista_planilhas, ignore_index=True)
 
-df_concreto['Ano'] = df_concreto['Ano'].astype(int)
+# Tipagem do Ano
+if 'Ano' in df_concreto.columns:
+    df_concreto['Ano'] = pd.to_numeric(
+        df_concreto['Ano'], errors='coerce'
+    ).astype('Int64')
 
 # Variáveis Qualitativas Nominais
 colunas_categoria = [
@@ -57,6 +47,7 @@ fases_ordem = [
     'Despesas Empenhadas',
     'Despesas Liquidadas',
     'Despesas Pagas',
+    'Inscritas em Restos a Pagar Não Processados',
 ]
 
 if 'Fase' in df_concreto.columns:
@@ -74,11 +65,6 @@ if 'Data_Homologacao' in df_concreto.columns:
     df_concreto['Data_Homologacao'] = pd.to_datetime(
         df_concreto['Data_Homologacao'], errors='coerce'
     )
-
-#Ordenação
-df_concreto = df_concreto.sort_values(
-    by=['Ano', 'Município', 'Subfuncao', 'Fase']
-).reset_index(drop=True)
 
 # Organizando as colunas
 ordem_colunas = [
@@ -98,19 +84,26 @@ ordem_colunas = [
     'Data_Homologacao',
 ]
 
-ordem_colunas = [col for col in ordem_colunas if col in df_concreto.columns]
-df_concreto = df_concreto[ordem_colunas]
+colunas_finais = []
 
-# Cópia para o Excel mantendo a data e o horário completo
+for coluna in ordem_colunas:
+    if coluna in df_concreto.columns:
+        colunas_finais.append(coluna)
+
+for coluna in df_concreto.columns:
+    if coluna not in ordem_colunas:
+        colunas_finais.append(coluna)
+
+df_concreto = df_concreto[colunas_finais]
+
 df_excel = df_concreto.copy()
-if 'Data_Transmissao' in df_excel.columns:
-    df_excel['Data_Transmissao'] = df_excel['Data_Transmissao'].dt.strftime(
-        '%Y-%m-%d %H:%M:%S'
-    )
-if 'Data_Homologacao' in df_excel.columns:
-    df_excel['Data_Homologacao'] = df_excel['Data_Homologacao'].dt.strftime(
-        '%Y-%m-%d %H:%M:%S'
-    )
+for col_data in ['Data_Transmissao', 'Data_Homologacao']:
+    if col_data in df_excel.columns and pd.api.types.is_datetime64_any_dtype(
+        df_excel[col_data]
+    ):
+        df_excel[col_data] = df_excel[col_data].dt.strftime(
+            '%Y-%m-%d %H:%M:%S'
+        )
 
 arquivo_em_xlsx = os.path.join(
     pasta_do_script, 'Planilha_Siops_CraJuBar_unificada_2020_2025.xlsx'
@@ -122,10 +115,13 @@ with pd.ExcelWriter(arquivo_em_xlsx, engine='openpyxl') as writer:
     worksheet = writer.sheets['Dados_Consolidados']
 
     alinhamento_central = Alignment(
-        horizontal='center', vertical='center', wrap_text=True
+        horizontal='center', vertical='center', wrap_text=False
     )
     alinhamento_esquerda = Alignment(
-        horizontal='left', vertical='center', wrap_text=True
+        horizontal='left', vertical='center', wrap_text=False
+    )
+    alinhamento_direita = Alignment(
+        horizontal='right', vertical='center', wrap_text=False
     )
 
     for col in worksheet.columns:
@@ -134,25 +130,31 @@ with pd.ExcelWriter(arquivo_em_xlsx, engine='openpyxl') as writer:
         nome_cabecalho = str(col[0].value)
 
         for cell in col:
-            # Aplica alinhamento
+            # Aplica alinhamento dinâmico
             if nome_cabecalho in ['Fonte', 'Descricao', 'Subfuncao']:
                 cell.alignment = alinhamento_esquerda
+            elif nome_cabecalho == 'Valor':
+                cell.alignment = alinhamento_direita
             else:
                 cell.alignment = alinhamento_central
 
-            if nome_cabecalho == 'Valor' and cell.row > 1:
-                cell.number_format = (
-                    'R$ #,##0.00'  # Exibe como R$ 800.000,00 no Excel
-                )
+            # Formatação de Moeda no Excel mantendo os valores intactos
+            if (
+                nome_cabecalho == 'Valor'
+                and cell.row > 1
+                and cell.value is not None
+            ):
+                cell.number_format = 'R$ #,##0.00'
 
             val_str = str(cell.value) if cell.value is not None else ''
             if len(val_str) > max_len:
                 max_len = len(val_str)
 
-        # Ajuste de largura proporcional até o limite de 100 caracteres
-        largura_calculada = min(max_len + 5, 100)
+        # Ajuste proporcional de largura com respiro extra para o Valor
+        folga = 12 if nome_cabecalho == 'Valor' else 5
+        largura_calculada = min(max_len + folga, 100)
         worksheet.column_dimensions[col_letter].width = max(
-            largura_calculada, 15
+            largura_calculada, 18
         )
 
 print('\n--- PLANILHA UNIFICADA E FORMATADA COM SUCESSO! ---')

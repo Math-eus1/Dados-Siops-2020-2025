@@ -1,0 +1,7 @@
+# Ambientes Virtuais
+venv/
+.venv/
+
+# Caches do Python
+__pycache__/
+*.py[cod]
