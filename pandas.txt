@@ -1,0 +1,18 @@
+mean é pra média de uma series(coluna) e sum é para soma
+
+info traz informações técnicas das series
+
+método .describe() traz informações estatísticas como um todo das series.
+
+std é o desvio padrão -> consequentemente o quadrado do mesmo é a variancia
+
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Criação de um DataFrame simples
+dados = {'Ano': [2022, 2023, 2024], 'Vendas': [100, 150, 200]}
+df = pd.DataFrame(dados)
+
+# Geração do gráfico de barras direto pelo Pandas
+df.plot(x='Ano', y='Vendas', kind='bar')
+plt.show()
