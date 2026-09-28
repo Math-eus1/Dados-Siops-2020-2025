@@ -56,15 +56,14 @@ if 'Fase' in df_concreto.columns:
     )
 
 # Variáveis Temporais
-if 'Data_Transmissao' in df_concreto.columns:
-    df_concreto['Data_Transmissao'] = pd.to_datetime(
-        df_concreto['Data_Transmissao'], errors='coerce'
-    )
-
-if 'Data_Homologacao' in df_concreto.columns:
-    df_concreto['Data_Homologacao'] = pd.to_datetime(
-        df_concreto['Data_Homologacao'], errors='coerce'
-    )
+for col_data in ['Data_Transmissao', 'Data_Homologacao']:
+    if col_data in df_concreto.columns:
+        valores_originais = df_concreto[col_data].copy()
+        datas_convertidas = pd.to_datetime(
+            df_concreto[col_data], errors='coerce'
+        )
+    
+        df_concreto[col_data] = datas_convertidas.fillna(valores_originais)
 
 # Organizando as colunas
 ordem_colunas = [
