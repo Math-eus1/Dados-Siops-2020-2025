@@ -13,6 +13,7 @@ caminho_planilha = os.path.join(
 )
 df = pd.read_excel(caminho_planilha)
 
+
 def classificacao_fonte(fonte):
     fonte_str = str(fonte).strip()
 
@@ -50,7 +51,7 @@ df_filtrado = df[
     & ~df['Subfuncao'].str.contains('Total|Demais', case=False, na=False)
 ].copy()
 
-#Agrupamento por Município, Ano e Categoria da Fonte
+# Agrupamento por Município, Ano e Categoria da Fonte
 df_agrupado = (
     df_filtrado.groupby(['Município', 'Ano', 'Categoria_Fonte'], observed=True)[
         'Valor'
@@ -59,7 +60,7 @@ df_agrupado = (
     .reset_index()
 )
 
-#Cálculo das Proporções Percentuais (100%)
+# Cálculo das Proporções Percentuais (100%)
 df_totais = (
     df_agrupado.groupby(['Município', 'Ano'])['Valor'].sum().reset_index()
 )
@@ -72,12 +73,12 @@ df_agrupado['Percentual'] = (
 
 cores = {
     'Recursos Próprios (Municipal)': '#1F4E78',  # Azul Escuro
-    'Repasses SUS (Federal)': '#2E8B57',  # Verde
-    'Repasses SUS (Estadual)': '#D9534F',  # Vermelho / Laranja
-    'Outros': '#F0AD4E',  # Amarelo / Laranja claro
+    'Repasses SUS (Federal)': '#2E8B57',         # Verde
+    'Repasses SUS (Estadual)': '#D9534F',        # Vermelho / Laranja
+    'Outros': '#F0AD4E',                         # Amarelo / Laranja claro
 }
 
-#Nota Metodológica Detalhada
+# Nota Metodológica Detalhada
 nota_fontes = (
     'Nota Metodológica: O gráfico avalia a dependência de financiamento da Saúde para a fase de '
     f'{estagio_alvo}.\n'
@@ -87,7 +88,7 @@ nota_fontes = (
     '• Outros: Outros recursos vinculados, convênios/contratos de repasse, royalties do petróleo (pré-sal) e operações de crédito.'
 )
 
-#Geração dos Gráficos por Município
+# Geração dos Gráficos por Município
 sns.set_theme(style='whitegrid')
 municipios = df_agrupado['Município'].unique()
 
@@ -98,11 +99,12 @@ for municipio in municipios:
         index='Ano', columns='Categoria_Fonte', values='Percentual'
     ).fillna(0)
 
-    #Ordenação das colunas conforme o dicionário de cores
+    # Ordenação das colunas conforme o dicionário de cores
     ordem_cols = [c for c in cores.keys() if c in pivot_df.columns]
     pivot_df = pivot_df[ordem_cols]
 
-    fig, ax = plt.subplots(figsize=(12, 8))
+    # Altura ajustada para 9 para dar espaço limpo entre legenda e nota metodológica
+    fig, ax = plt.subplots(figsize=(12, 9))
 
     bottom = None
     for col in pivot_df.columns:
@@ -119,15 +121,14 @@ for municipio in municipios:
         else:
             bottom += pivot_df[col]
 
-    #Exibe fatias a partir de 0.1% com fundo escuro nas menores que 3.5%
+    # Exibe fatias a partir de 0.1% com fundo escuro nas menores que 2.5%
     for year in pivot_df.index:
         cum_val = 0
         for col in pivot_df.columns:
             val = pivot_df.loc[year, col]
 
-            if val >= 0.1:  #Exibe todas as fatias a partir de 0.1%
+            if val >= 0.1:
                 if val < 2.5:
-                    #Usa caixa preta semitransparente por trás do texto branco
                     ax.text(
                         year,
                         cum_val + val / 2,
@@ -145,7 +146,6 @@ for municipio in municipios:
                         ),
                     )
                 else:
-                    # Fatias normais: texto simples e direto
                     ax.text(
                         year,
                         cum_val + val / 2,
@@ -174,19 +174,22 @@ for municipio in municipios:
     ax.set_ylim(0, 108)
     ax.set_xticks([2020, 2021, 2022, 2023, 2024, 2025])
 
+    # Legenda logo abaixo do rótulo "Ano"
     ax.legend(
         title='Origem dos Recursos',
         loc='upper center',
-        bbox_to_anchor=(0.5, -0.12),
+        bbox_to_anchor=(0.5, -0.10),
         ncol=2,
         frameon=True,
     )
 
-    fig.subplots_adjust(bottom=0.25, right=0.92, top=0.90, left=0.08)
+    # Reserva 33% da margem inferior para acomodar legenda e nota sem sobreposição
+    fig.subplots_adjust(bottom=0.33, right=0.95, top=0.90, left=0.08)
 
+    # Nota metodológica bem abaixo da legenda
     fig.text(
         0.08,
-        0.02,
+        0.015,
         nota_fontes,
         ha='left',
         va='bottom',
@@ -200,5 +203,9 @@ for municipio in municipios:
         ),
     )
 
+    # Salva automaticamente cada gráfico
+    nome_arquivo = f"Composicao_Fontes_{municipio.replace(' ', '_')}.png"
+    plt.savefig(nome_arquivo, dpi=300, bbox_inches='tight', pad_inches=0.2)
+
     plt.show()
-    
+    plt.close(fig)
